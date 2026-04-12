@@ -3,10 +3,11 @@
 This repository contains the code and materials used to analyze the relationship between transcranial magnetic stimulation (TMS) and apathy.
 
 ## Content
-Script used for data preprocessing, statistical analyses, and visualization: 2026-03-19_tms-apathy.Rmd script
-Data files required to reproduce the analyses: 20260318_data_tms-apathy.csv
-README.md
-Project description and instructions.
+2026-03-19_tms-apathy.Rmd script: Script used for data preprocessing, statistical analyses, and visualization.
+
+20260318_data_tms-apathy.csv: Data files required to reproduce the analyses.
+
+README.md: Project description and instructions.
 
 ## Usage
 Clone the repository:
