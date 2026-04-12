@@ -10,11 +10,10 @@ This repository contains the code and materials used to analyze the relationship
 README.md: Project description and instructions.
 
 ## Usage
-Clone the repository:
-git clone https://github.com/Boisgontier-Lab/TMS-apathy.git
+Clone the repository: git clone https://github.com/Boisgontier-Lab/TMS-apathy.git
+
 Open the main script in R or RStudio.
-Install required packages (if not already installed):
-install.packages(c("tidyverse", "lme4", "ggplot2"))
+
 Run the scripts in the appropriate order (see comments within files).
 
 ## Reproducibility
