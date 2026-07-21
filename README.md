@@ -1,4 +1,7 @@
 # TMS and Apathy
+## Authors
+Jabouille F, Boisgontier MP, Farajzadeh A
+
 ## Overview
 This repository contains the code and materials used to analyze the relationship between transcranial magnetic stimulation (TMS) and apathy.
 
