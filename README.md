@@ -1,4 +1,4 @@
-# Physical activity, apathy, and motor cortex neurophysiology
+# Apathy and motor cortex neurophysiology
 ## Authors
 Jabouille F, Boisgontier MP, Farajzadeh A
 
