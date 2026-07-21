@@ -1,4 +1,4 @@
-# Apathy and motor cortex neurophysiology
+# Apathy & M1 neurophysiology
 ## Authors
 Jabouille F, Boisgontier MP, Farajzadeh A
 
