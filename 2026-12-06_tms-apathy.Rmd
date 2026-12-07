@@ -1,0 +1,675 @@
+---
+title: "TMS_Physical_Activity"
+author: "MP Boisgontier"
+date: "`r format(Sys.Date(),'%e de %B, %Y')`"
+output:
+  pdf_document:
+    latex_engine: xelatex
+    toc: true
+    toc_depth: 3
+  word_document:
+    toc: true
+    toc_depth: '3'
+---
+<style>
+body{
+  font-size: 8pt;
+}
+</style>
+---
+
+# R Markdown file set-up and packages
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Packages required:
+1) tidyverse
+2) ggplot2
+
+
+```{r packages, include=FALSE}
+#Install tidyverse package if needed 
+if(!require(tidyverse)){install.packages('tidyverse')}
+#Load tidyverse package
+library(tidyverse)
+
+#Install tidyverse package if needed 
+if(!require(ggplot2)){install.packages('ggplot2')}
+#Load tidyverse package
+library(ggplot2)
+
+#Install flextable package if needed 
+if(!require(flextable)){install.packages('flextable')}
+#Load flextable package
+library(flextable)
+
+#Install officer package if needed 
+if(!require(officer)){install.packages('officer')}
+#Load officer package
+library(officer)
+
+```
+
+```{r import data files, include=FALSE}
+data1  <- read.csv("20260318_data_tms-apathy.csv",  header = TRUE, sep = ",")
+```
+
+```{r glimpse, include=FALSE}
+glimpse(data1)
+```
+
+#Variable Preparation
+```{r variable preparation}
+data1$age_c <- as.numeric(scale(data1$age, center = TRUE, scale = TRUE))
+data1$das_c <- as.numeric(scale(data1$das_depression, center = TRUE, scale = TRUE))
+data1$cse_c <- as.numeric(scale(data1$cse, center = TRUE, scale = TRUE))
+data1$sici_c <- as.numeric(scale(data1$sici, center = TRUE, scale = TRUE))
+data1$lici_c <- as.numeric(scale(data1$lici, center = TRUE, scale = TRUE))
+data1$icf_c <- as.numeric(scale(data1$icf, center = TRUE, scale = TRUE))
+
+data1$gender <- factor(data1$gender, levels = c("M", "F"))
+data1$source <- factor(data1$source, levels = c("Derosiere", "Farajzadeh"))
+```
+
+# Descriptive Results
+```{r descriptives, message=FALSE, warning=FALSE}
+library(dplyr)
+library(tidyr)
+
+# Descriptive statistics for continuous variables
+desc_table <- tibble(
+  variable = c("Behavioral apathy", "Age", "DASS depression", "CSE", "SICI", "LICI", "ICF"),
+  values = c("lars_behav_apathy", "age", "das_depression", "cse", "sici", "lici", "icf")
+) %>%
+  rowwise() %>%
+  mutate(
+    n = sum(!is.na(data1[[values]])),
+    mean = mean(data1[[values]], na.rm = TRUE),
+    sd = sd(data1[[values]], na.rm = TRUE)
+  ) %>%
+  ungroup() %>%
+  select(variable, n, mean, sd)
+
+desc_table
+
+# Gender distribution
+gender_dist <- data1 %>%
+  count(gender) %>%
+  mutate(percent = 100 * n / sum(n))
+
+gender_dist
+
+# Source distribution
+source_dist <- data1 %>%
+  count(source) %>%
+  mutate(percent = 100 * n / sum(n))
+
+source_dist
+
+# Gender distribution by data source
+gender_by_source <- data1 %>%
+  filter(!is.na(gender)) %>%
+  count(source, gender) %>%
+  group_by(source) %>%
+  mutate(percentage = 100 * n / sum(n)) %>%
+  ungroup()
+
+gender_by_source
+
+# Analytic sample size for each regression model
+model_ns <- data.frame(
+  model = c("CSE", "SICI", "LICI", "ICF"),
+  n = c(
+    nobs(lm(lars_behav_apathy ~ cse_c + age_c + gender + das_c + source,
+            data = data1, na.action = na.omit)),
+    nobs(lm(lars_behav_apathy ~ sici_c + age_c + gender + das_c + source,
+            data = data1, na.action = na.omit)),
+    nobs(lm(lars_behav_apathy ~ lici_c + age_c + gender + das_c + source,
+            data = data1, na.action = na.omit)),
+    nobs(lm(lars_behav_apathy ~ icf_c + age_c + gender + das_c + source,
+            data = data1, na.action = na.omit))
+  )
+)
+
+model_ns
+```
+
+
+
+```{r descriptives-continuous}
+# Define continuous variables
+continuous_vars <- c(
+  "age",
+  "das_depression",
+  "lars_behav_apathy",
+  "cse",
+  "sici",
+  "lici",
+  "icf"
+)
+
+continuous_table <- data1 %>%
+  group_by(source) %>%
+  summarise(
+    across(
+      all_of(continuous_vars),
+      list(
+        n = ~sum(!is.na(.)),
+        mean = ~mean(., na.rm = TRUE),
+        sd = ~sd(., na.rm = TRUE)
+      ),
+      .names = "{.col}_{.fn}"
+    ),
+    .groups = "drop"
+  )
+
+# Calculate the total number of participants per data source
+source_n <- data1 %>%
+  count(source, name = "N participants")
+
+# Create a publication-ready table
+continuous_table_formatted <- continuous_table %>%
+  pivot_longer(
+    cols = -source,
+    names_to = c("Variable", ".value"),
+    names_pattern = "(.*)_(n|mean|sd)"
+  ) %>%
+  mutate(
+    `Mean (SD)` = sprintf("%.2f (%.2f)", mean, sd)
+  ) %>%
+  select(source, Variable, n, `Mean (SD)`)
+
+ft_continuous <- flextable(continuous_table_formatted) %>%
+  set_header_labels(
+    source = "Data source",
+    Variable = "Variable",
+    n = "n"
+  ) %>%
+  theme_booktabs() %>%
+  autofit()
+
+save_as_docx(
+  "Table S1. Continuous variables by data source" = ft_continuous,
+  path = "Table_S1_Continuous_variables.docx"
+)
+
+ft_continuous
+```
+
+```{r descriptives-gender}
+gender_table_formatted <- gender_by_source %>%
+  mutate(
+    `n (%)` = sprintf("%d (%.1f%%)", n, percentage)
+  ) %>%
+  select(source, gender, `n (%)`)
+
+ft_gender <- flextable(gender_table_formatted) %>%
+  set_header_labels(
+    source = "Data source",
+    gender = "Gender",
+    `n (%)` = "n (%)"
+  ) %>%
+  theme_booktabs() %>%
+  autofit()
+
+save_as_docx(
+  "Table S2. Gender distribution by data source" = ft_gender,
+  path = "Table_S2_Gender.docx"
+)
+
+ft_gender
+```
+
+```{r export-table-S1}
+# Combine continuous variables and gender into one table
+
+ft_gender_combined <- flextable(gender_table_formatted) %>%
+  set_header_labels(
+    source = "Data source",
+    gender = "Gender",
+    `n (%)` = "n (%)"
+  ) %>%
+  theme_booktabs() %>%
+  autofit()
+
+doc <- read_docx() %>%
+  body_add_par(
+    "Supplementary Table S1. Participant characteristics by data source",
+    style = "heading 1"
+  ) %>%
+  body_add_flextable(ft_continuous) %>%
+  body_add_par("") %>%
+  body_add_flextable(ft_gender_combined) %>%
+  body_add_par(
+    "Note. Values are mean (SD) for continuous variables and n (%) for gender. Depression was assessed using the DASS-42 in the current study and the DASS-21 in the previous study.",
+    style = "Normal"
+  )
+
+print(doc, target = "Table_S1_Participant_characteristics.docx")
+```
+
+
+# Statistical Results
+## Multiple linear regressions
+### CSE
+```{r model CSE}
+lm1 <- lm (lars_behav_apathy ~ cse_c + age_c + gender + das_c + source, data=data1, na.action=na.omit) 
+summary(lm1)
+confint(lm1)
+```
+
+### SICI
+```{r model SICI}
+lm2 <- lm (lars_behav_apathy ~ sici_c + age_c + gender + das_c + source, data=data1, na.action=na.omit) 
+summary(lm2)
+confint(lm2)
+```
+
+### LICI
+```{r model LICI}
+lm3 <- lm (lars_behav_apathy ~ lici_c + age_c + gender + das_c + source, data=data1, na.action=na.omit) 
+summary(lm3)
+confint(lm3)
+```
+
+### ICF
+```{r model ICF}
+lm4 <- lm (lars_behav_apathy ~ icf_c + age_c + gender + das_c + source, data=data1, na.action=na.omit) 
+summary(lm4)
+confint(lm4)
+```
+
+## Equivalence tests
+```{r equivalence tests}
+# Equivalence bounds
+low_eqbound  <- -0.2
+high_eqbound <-  0.2
+alpha_level  <- 0.05
+
+# Function to run TOST on each regression coefficient
+run_lm_tost <- function(model, term, low_eqbound, high_eqbound) {
+  coef_table <- summary(model)$coefficients
+  estimate <- coef_table[term, "Estimate"]
+  se       <- coef_table[term, "Std. Error"]
+  t_value  <- coef_table[term, "t value"]
+  p_nhst  <- coef_table[term, "Pr(>|t|)"]
+  df       <- df.residual(model)
+  ci       <- confint(model, level = 0.90)[term, ]
+  
+  # Two one-sided tests
+  # H01: effect <= low_eqbound
+  t_lower <- (estimate - low_eqbound) / se
+  p_lower <- pt(t_lower, df = df, lower.tail = FALSE)
+  
+  # H02: effect >= high_eqbound
+  t_upper <- (estimate - high_eqbound) / se
+  p_upper <- pt(t_upper, df = df, lower.tail = TRUE)
+  
+  # TOST p-value
+  p_tost <- max(p_lower, p_upper)
+  
+  data.frame(
+    predictor = term,
+    estimate = estimate,
+    se = se,
+    df = df,
+    t_value = t_value,
+    p_nhst = p_nhst,
+    ci_low = ci[1],
+    ci_high = ci[2],
+    eqbound_low = low_eqbound,
+    eqbound_high = high_eqbound,
+    p_tost_lower = p_lower,
+    p_tost_upper = p_upper,
+    p_tost = p_tost
+  )
+}
+
+# Run equivalence tests for each TMS measure
+tost1 <- run_lm_tost(lm1, "cse_c",  low_eqbound, high_eqbound)
+tost2 <- run_lm_tost(lm2, "sici_c", low_eqbound, high_eqbound)
+tost3 <- run_lm_tost(lm3, "lici_c", low_eqbound, high_eqbound)
+tost4 <- run_lm_tost(lm4, "icf_c",  low_eqbound, high_eqbound)
+
+# Combine results
+tost_results <- dplyr::bind_rows(tost1, tost2, tost3, tost4)
+
+# Equivalence decision
+tost_results$equivalent <- tost_results$p_tost < alpha_level
+
+# Display results
+tost_results
+```
+
+
+##Figure 1. Distributions of behavioral apathy, depressive symptoms, and TMS measures
+Note. Faceted density plots illustrating the distributions of behavioral apathy, depressive symptoms, and the TMS measures. In each panel, the solid vertical line marks the mean and the dashed vertical lines mark one standard deviation below and above the mean. Numeric labels indicate the corresponding values. CSE = corticospinal excitability, ICF = intracortical facilitation, SICI = short-interval intracortical inhibition, LICI = long-interval intracortical inhibition.
+
+```{r density_plots_faceted, message=FALSE, warning=FALSE, fig.width=12, fig.height=8}
+
+# Variables to plot
+vars <- tibble(
+  var = c("lars_behav_apathy", "das_depression", "cse", "sici", "lici", "icf"),
+  label = c("Behavioral Apathy", "Depressive Symptoms", "CSE", "SICI", "LICI", "ICF")
+)
+
+# Build long data for densities
+plot_data <- map2_dfr(vars$var, vars$label, function(v, lab) {
+  x <- data1[[v]]
+  x <- x[!is.na(x)]
+  tibble(variable = lab, x = x)
+})
+
+# Summary stats for mean and ±1 SD lines
+stats_data <- map2_dfr(vars$var, vars$label, function(v, lab) {
+  x <- data1[[v]]
+  x <- x[!is.na(x)]
+  tibble(
+    variable = lab,
+    mean = mean(x),
+    sd = sd(x),
+    left = mean(x) - sd(x),
+    right = mean(x) + sd(x)
+  )
+})
+
+# Label positions based on panel-specific densities
+label_data <- map2_dfr(vars$var, vars$label, function(v, lab) {
+  x <- data1[[v]]
+  x <- x[!is.na(x)]
+  dens <- density(x)
+  y_top <- max(dens$y)
+  tibble(
+    variable = lab,
+    mean = mean(x),
+    left = mean(x) - sd(x),
+    right = mean(x) + sd(x),
+    y1 = y_top * 1.2,
+    y2 = y_top * 1.2
+  )
+})
+
+# Set panel order
+plot_order <- c("Behavioral Apathy", "Depressive Symptoms", "CSE", "ICF", "SICI", "LICI")
+plot_data$variable <- factor(plot_data$variable, levels = plot_order)
+stats_data$variable <- factor(stats_data$variable, levels = plot_order)
+label_data$variable <- factor(label_data$variable, levels = plot_order)
+
+# Create plot object
+p_density <- ggplot(plot_data, aes(x = x)) +
+  geom_density(fill = "#00C78C", alpha = 0.35, color = NA) +
+  geom_vline(data = stats_data, aes(xintercept = left), linetype = "dashed",
+             linewidth = 0.9, color = "#00C78C") +
+  geom_vline(data = stats_data, aes(xintercept = mean), linetype = "solid",
+             linewidth = 1.1, color = "#00C389") +
+  geom_vline(data = stats_data, aes(xintercept = right), linetype = "dashed",
+             linewidth = 0.9, color = "#00C389") +
+  geom_text(data = label_data,
+            aes(x = left, y = y1, label = sprintf("%.2f", left)),
+            angle = 45, hjust = -0.4, vjust = -0.3, color = "#00C389",
+            fontface = "bold", inherit.aes = FALSE) +
+  geom_text(data = label_data,
+            aes(x = mean, y = y1, label = "Mean"),
+            angle = 90, hjust = 1.1, vjust = -0.5, color = "#00C389",
+            fontface = "bold", inherit.aes = FALSE) +
+  geom_text(data = label_data,
+            aes(x = mean, y = y2, label = sprintf("%.2f", mean)),
+            angle = 45, hjust = -0.4, vjust = -0.3, color = "#00C389",
+            fontface = "bold", inherit.aes = FALSE) +
+  geom_text(data = label_data,
+            aes(x = right, y = y1, label = sprintf("%.2f", right)),
+            angle = 45, hjust = -0.4, vjust = -0.3, color = "#00C389",
+            fontface = "bold", inherit.aes = FALSE) +
+  facet_wrap(~ variable, scales = "free", ncol = 2, strip.position = "bottom") +
+  labs(x = NULL, y = "Density") +
+  expand_limits(y = max(label_data$y_values) * 1.1) +
+  coord_cartesian(clip = "off") +
+  theme_classic(base_size = 16) +
+  theme(
+    axis.text = element_text(size = 14),
+    axis.title.y = element_text(face="bold", margin = margin(r = 12)),
+    strip.background = element_blank(),
+    strip.placement = "outside",
+    strip.text = element_text(size = 16, face = "bold", margin = margin(t = -2, b = 2)),
+    panel.spacing.y = unit(2.5, "lines"),
+    plot.margin = margin(30, 20, 20, 20)
+  )
+
+p_density
+```
+
+```{r save_density_pdf, message=FALSE, warning=FALSE, echo=FALSE}
+ggsave(
+  filename = "density_plots_faceted.pdf",
+  plot = p_density,
+  device = "pdf",
+  width = 12,
+  height = 8,
+  units = "in"
+)
+```
+
+
+##Figure 2. Adjusted association between behavioral apathy and depressive symptoms
+Note. Predicted behavioral apathy across the observed range of depressive symptoms, adjusted for age, gender, and data source. The solid line represents model-based predicted values and the shaded band represents the 95% confidence interval. Predictions were generated while holding the other covariates constant. Behavioral apathy is shown as the mean per-item score on a 1–5 scale and depressive symptoms are shown as the mean per-item score on a 0–3 scale.
+```{r figure_depression_effect, message=FALSE, warning=FALSE}
+
+# Model with raw depression units
+lm_dep <- lm(lars_behav_apathy ~ age + gender + das_depression + source,
+             data = data1, na.action = na.omit)
+
+# Create prediction data across observed raw depression range
+newdat <- data.frame(
+  age = mean(data1$age, na.rm = TRUE),
+  gender = factor("F", levels = levels(data1$gender)),
+  das_depression = seq(min(data1$das_depression, na.rm = TRUE),
+                       max(data1$das_depression, na.rm = TRUE),
+                       length.out = 100),
+  source = factor("Farajzadeh", levels = levels(data1$source))
+)
+
+pred <- predict(lm_dep, newdata = newdat, interval = "confidence")
+plot_dep <- cbind(newdat, pred)
+
+# Create plot object
+p_depression <-ggplot(plot_dep, aes(x = das_depression, y = fit)) +
+  geom_line() +
+  geom_ribbon(aes(ymin = lwr, ymax = upr), alpha = 0.2) +
+  labs(
+    x = "Depressive Symptoms",
+    y = "Behavioral Apathy"
+  ) +
+  theme_classic()+
+theme(
+  axis.text.x = element_text(size = 22),
+  axis.text.y = element_text(size = 22),
+  axis.title.x = element_text(size = 30, margin = margin(t = 10)),
+  axis.title.y = element_text(size = 30, margin = margin(r = 10))
+)
+
+p_depression
+```
+
+
+```{r save_depression_pdf, message=FALSE, warning=FALSE, echo=FALSE}
+ggsave(
+  filename = "depression_plot.pdf",
+  plot = p_depression,
+  device = "pdf",
+  width = 12,
+  height = 8,
+  units = "in"
+)
+```
+
+
+##Figure 3. Equivalence of associations between behavioral apathy and TMS measures.
+Note. Adjusted regression coefficients (points) and 90% confidence intervals (whiskers) for the associations between behavioral apathy and each TMS measure. The shaded region represents the prespecified equivalence interval (-0.2 to 0.2), and dashed vertical lines indicate its boundaries. Effects were considered statistically equivalent to zero when their 90% confidence intervals fell entirely within these bounds.
+
+```{r figure_forest_plot, message=FALSE, warning=FALSE}
+# Fit models
+lm1 <- lm(lars_behav_apathy ~ cse_c + age_c + gender + das_c + source, data = data1, na.action = na.omit)
+lm2 <- lm(lars_behav_apathy ~ sici_c + age_c + gender + das_c + source, data = data1, na.action = na.omit)
+lm3 <- lm(lars_behav_apathy ~ lici_c + age_c + gender + das_c + source, data = data1, na.action = na.omit)
+lm4 <- lm(lars_behav_apathy ~ icf_c + age_c + gender + das_c + source, data = data1, na.action = na.omit)
+
+# Build plotting table
+plot_df <- bind_rows(
+  data.frame(
+    predictor = "CSE",
+    estimate = coef(lm1)["cse_c"],
+    ci90_low = confint(lm1, level = 0.90)["cse_c", 1],
+    ci90_high = confint(lm1, level = 0.90)["cse_c", 2]
+  ),
+  data.frame(
+    predictor = "SICI",
+    estimate = coef(lm2)["sici_c"],
+    ci90_low = confint(lm2, level = 0.90)["sici_c", 1],
+    ci90_high = confint(lm2, level = 0.90)["sici_c", 2]
+  ),
+  data.frame(
+    predictor = "LICI",
+    estimate = coef(lm3)["lici_c"],
+    ci90_low = confint(lm3, level = 0.90)["lici_c", 1],
+    ci90_high = confint(lm3, level = 0.90)["lici_c", 2]
+  ),
+  data.frame(
+    predictor = "ICF",
+    estimate = coef(lm4)["icf_c"],
+    ci90_low = confint(lm4, level = 0.90)["icf_c", 1],
+    ci90_high = confint(lm4, level = 0.90)["icf_c", 2]
+  )
+)
+
+plot_df$predictor <- factor(plot_df$predictor, levels = rev(c("CSE", "SICI", "LICI", "ICF")))
+
+# Create plot object
+p_equivalence <- ggplot(plot_df, aes(x = estimate, y = predictor)) +
+  annotate("rect", xmin = -0.2, xmax = 0.2, ymin = -Inf, ymax = Inf,
+           alpha = 0.2, fill = "grey70") +
+  geom_vline(xintercept = 0, linetype = "solid") +
+  geom_vline(xintercept = c(-0.2, 0.2), linetype = "dashed") +
+  geom_errorbarh(aes(xmin = ci90_low, xmax = ci90_high), height = 0, size = 1) +
+  geom_point(size = 2.8) +
+  scale_x_continuous(
+    breaks = c(-0.2,-0.1, 0, 0.1, 0.2),
+    limits = c(-0.25, 0.25)
+  ) +
+  labs(
+    x = "Adjusted Regression Coefficient",
+    y = "TMS Measures"
+  ) +
+  theme_classic()+
+theme(
+  axis.text.x = element_text(size = 16),
+  axis.text.y = element_text(size = 16),
+  axis.title.x = element_text(size = 25, margin = margin(t = 10)),
+  axis.title.y = element_text(size = 25, margin = margin(r = 10))
+)
+p_equivalence
+```
+
+
+```{r save_equivalenceTOST_pdf, message=FALSE, warning=FALSE, echo=FALSE}
+ggsave(
+  filename = "equivalence_plot.pdf",
+  plot = p_equivalence,
+  device = "pdf",
+  width = 12,
+  height = 8,
+  units = "in"
+)
+```
+
+
+```{r source-interaction-models}
+# Test whether associations between TMS measures and behavioral apathy
+# differ between data sources
+
+lm_cse_interaction <- lm(
+  lars_behav_apathy ~ cse_c * source + age_c + gender + das_c,
+  data = data1,
+  na.action = na.omit
+)
+
+lm_sici_interaction <- lm(
+  lars_behav_apathy ~ sici_c * source + age_c + gender + das_c,
+  data = data1,
+  na.action = na.omit
+)
+
+lm_lici_interaction <- lm(
+  lars_behav_apathy ~ lici_c * source + age_c + gender + das_c,
+  data = data1,
+  na.action = na.omit
+)
+
+lm_icf_interaction <- lm(
+  lars_behav_apathy ~ icf_c * source + age_c + gender + das_c,
+  data = data1,
+  na.action = na.omit
+)
+
+summary(lm_cse_interaction)
+summary(lm_sici_interaction)
+summary(lm_lici_interaction)
+summary(lm_icf_interaction)
+```
+
+```{r influential-observations}
+# Identify potentially influential observations using Cook's distance
+
+influence_results <- function(model) {
+
+  cooks <- cooks.distance(model)
+
+  influential <- which(
+    cooks > 4 / nobs(model)
+  )
+
+  list(
+    n_influential = length(influential),
+    influential_rows = influential,
+    cooks_distance = cooks
+  )
+}
+
+influence_results(lm1)
+influence_results(lm2)
+influence_results(lm3)
+influence_results(lm4)
+```
+
+
+```{r sensitivity-influential-observations}
+# Refit models after excluding potentially influential observations
+
+refit_without_influential <- function(model) {
+
+  model_data <- model.frame(model)
+
+  cooks <- cooks.distance(model)
+
+  influential <- which(cooks > 4 / nobs(model))
+
+  cat("Number of influential observations:", length(influential), "\n")
+
+  if (length(influential) == 0) {
+    return(summary(model))
+  }
+
+  model_sensitivity <- lm(
+    formula(model),
+    data = model_data[-influential, , drop = FALSE]
+  )
+
+  summary(model_sensitivity)
+}
+
+refit_without_influential(lm1)
+refit_without_influential(lm2)
+refit_without_influential(lm3)
+refit_without_influential(lm4)
+```
