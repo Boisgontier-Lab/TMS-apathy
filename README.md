@@ -13,11 +13,11 @@ This repository contains the code and materials used to analyze the relationship
 README.md: Project description and instructions.
 
 ## Usage
-Clone the repository: git clone https://github.com/Boisgontier-Lab/TMS-apathy.git
+Clone the repository: 
 
-Open the main script in R or RStudio.
+git clone https://github.com/Boisgontier-Lab/TMS-apathy.git
 
-Run the scripts in the appropriate order (see comments within files).
+Open the project in R or RStudio and run the analyses in 2026-12-06_tms-apathy.Rmd.
 
 ## Reproducibility
 This repository is intended to promote transparent and reproducible research.
