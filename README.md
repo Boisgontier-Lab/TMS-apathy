@@ -25,3 +25,14 @@ All analyses can be reproduced using the provided scripts and (when available) d
 
 ## License
 This project is licensed under the MIT License. See the LICENSE file for details.
+
+## Reproducibility and R environment
+
+R package dependencies and versions are documented in `renv.lock`, generated using the [`renv`](https://rstudio.github.io/renv/) package. To reproduce the R environment used for the analysis, open the project in RStudio and run:
+
+```r
+install.packages("renv")
+renv::restore()
+```
+
+This will install the package versions recorded in `renv.lock`.
