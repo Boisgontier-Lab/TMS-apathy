@@ -21,7 +21,7 @@ Run the scripts in the appropriate order (see comments within files).
 
 ## Reproducibility
 This repository is intended to promote transparent and reproducible research.
-All analyses can be reproduced using the provided scripts and (when available) data.
+All analyses can be reproduced using the provided scripts and data.
 
 ## License
 This project is licensed under the MIT License. See the LICENSE file for details.
